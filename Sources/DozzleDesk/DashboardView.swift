@@ -43,7 +43,7 @@ struct DashboardView: View {
                     } else if style == .popover && isLive {
                         allGood
                     }
-                    if style == .desktop { topLists(snap) }
+                    topLists(snap)
                     if model.showLogs, let feed = status.logs {
                         LogsPanel(feed: feed, rows: style == .desktop ? 8 : 6, live: isLive,
                                   open: { model.open(model.config.containerPage($0.containerId)) })

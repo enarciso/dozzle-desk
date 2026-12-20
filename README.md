@@ -10,7 +10,7 @@ DozzleDesk is an independent project. It isn't affiliated with or endorsed by Do
 <p align="center">
   <img src="docs/card.png" width="440" alt="The DozzleDesk desktop card: three hosts with CPU sparklines, memory, disk and load; 17 running containers; a Needs attention list with an unhealthy and a restarting container; and the top containers by CPU and memory">
   &nbsp;
-  <img src="docs/dropdown.png" width="380" alt="The menu bar dropdown: the same hosts, counts and Needs attention list, with Open Dozzle, Reconnect, options and Quit buttons">
+  <img src="docs/dropdown.png" width="380" alt="The menu bar dropdown: the same hosts, counts, Needs attention list and top containers by CPU and memory, with Open Dozzle, Reconnect, options and Quit buttons">
 </p>
 <p align="center"><sub>The desktop card and the menu bar dropdown, showing a made-up demo homelab.</sub></p>
 
@@ -27,7 +27,8 @@ launch or while running, the card goes back to the upper-left on its own.
 
 **Menu bar item.** The icon turns orange when something needs attention and shows the problem count.
 - **Left-click** opens a Control Center-style dropdown: status, host tiles, counts, "Needs attention",
-  and buttons for Open Dozzle, Reconnect, options (Dozzle URL, desktop card) and Quit.
+  Top CPU / Top memory, and buttons for Open Dozzle, Reconnect, options (Dozzle URL, desktop card) and
+  Quit.
 - **Right-click** (or Control-click) shows a classic menu with the same commands.
 
 **Dropdown-only mode.** Turn off **Show Desktop Card** in the dropdown's options button or the
@@ -37,8 +38,7 @@ app has to close (Dozzle unreachable), the card briefly reappears with the closi
 vanishes silently. `--no-card` / `--card` override the saved choice for a single launch.
 
 **Logs panel.** Turn on **Show Logs** (dropdown options button or right-click menu) for a live tail of
-every container on every host, under Top CPU / Top memory on the card and at the bottom of the
-dropdown. There's no filtering by container; **Log Level** chooses how much to show:
+every container on every host, under Top CPU / Top memory on both the card and the dropdown. There's no filtering by container; **Log Level** chooses how much to show:
 
 | Log Level | Shows |
 |---|---|
