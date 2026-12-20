@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import DozzleCore
 import SwiftUI
 
 /// Borderless, transparent, non-activating panel pinned just above the desktop icons:
@@ -10,6 +11,7 @@ final class DesktopPanel: NSPanel {
     private var dragStartOrigin: NSPoint?
     private var hostView: FirstMouseHostingView<DashboardView>?
     private var modelObserver: AnyCancellable?
+    private var screenObserver: NSObjectProtocol?
 
     init(model: DeskModel, opacity: Double) {
         super.init(contentRect: NSRect(x: 0, y: 0, width: 440, height: 160),
@@ -38,17 +40,34 @@ final class DesktopPanel: NSPanel {
         model.dragChanged = { [weak self] in self?.dragMoved() }
         model.dragEnded = { [weak self] in self?.dragFinished() }
 
-        if !setFrameUsingName(Self.autosaveName) || !isOnSomeScreen {
+        // Keep a saved position unless too little of it is left on any screen to reach.
+        if !setFrameUsingName(Self.autosaveName) || !isReachable {
             resetPosition()
         }
         setFrameAutosaveName(Self.autosaveName)
+
+        // A display unplugged or resized while the card is open can strand it the same way.
+        screenObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, !self.isReachable else { return }
+                self.resetPosition()
+            }
+        }
+    }
+
+    override func close() {
+        if let screenObserver { NotificationCenter.default.removeObserver(screenObserver) }
+        screenObserver = nil
+        super.close()
     }
 
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
 
-    private var isOnSomeScreen: Bool {
-        NSScreen.screens.contains { $0.visibleFrame.intersects(frame) }
+    private var isReachable: Bool {
+        CardPlacement.isReachable(frame, on: NSScreen.screens.map(\.visibleFrame))
     }
 
     private func fitToContent() {
@@ -67,10 +86,11 @@ final class DesktopPanel: NSPanel {
         setFrame(f, display: true)
     }
 
+    /// Moves the card to the upper-left of the main screen, below the menu bar, and saves that
+    /// as its position. PulseDesk uses the upper-right, so the two cards don't overlap.
     func resetPosition() {
         guard let screen = NSScreen.main ?? NSScreen.screens.first else { return }
-        let vf = screen.visibleFrame
-        setFrameTopLeftPoint(NSPoint(x: vf.maxX - frame.width - 24, y: vf.maxY - 24))
+        setFrameTopLeftPoint(CardPlacement.defaultTopLeft(in: screen.visibleFrame))
         saveFrame(usingName: Self.autosaveName)
     }
 

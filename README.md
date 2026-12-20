@@ -17,6 +17,14 @@ DozzleDesk is an independent project. It isn't affiliated with or endorsed by Do
 The desktop card sits just above the desktop icons and below every normal window, and appears on all
 Spaces. It never takes focus and has no Dock icon.
 
+**Card position.** The card first appears in the upper-left of the main screen, 24 pt in from the
+left edge and below the menu bar. If you also run [PulseDesk](https://github.com/enarciso/pulse-desk),
+whose card sits in the upper-right with the same margins, the two sit side by side without overlapping.
+Drag the card anywhere and it stays there across launches. **Reset Position** (dropdown options button
+or right-click menu, while the card is shown) moves it back to the upper-left and saves that. If a
+saved position ends up mostly off-screen because a display was unplugged or its resolution changed, at
+launch or while running, the card goes back to the upper-left on its own.
+
 **Menu bar item.** The icon turns orange when something needs attention and shows the problem count.
 - **Left-click** opens a Control Center-style dropdown: status, host tiles, counts, "Needs attention",
   and buttons for Open Dozzle, Reconnect, options (Dozzle URL, desktop card) and Quit.
@@ -165,7 +173,8 @@ For scripting and `--check`, these environment variables replace the saved login
 - **Top 5 containers** by CPU and by memory.
 - **Logs** (optional): the newest lines from every container, at the log level you choose.
 
-Click a host or container to open it in Dozzle. Drag the card to move it.
+Click a host or container to open it in Dozzle. Drag the card to move it; **Reset Position** puts it
+back in the upper-left.
 
 ## Disconnect behaviour
 | Situation | What happens |
