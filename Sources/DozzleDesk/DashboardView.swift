@@ -8,6 +8,7 @@ private enum Palette {
     static let bad = Color(red: 1.00, green: 0.38, blue: 0.36)
     static let idle = Color.white.opacity(0.35)
     static let accent = Color(red: 0.45, green: 0.72, blue: 1.00)
+    static let second = Color(red: 0.78, green: 0.55, blue: 1.00)
     static let tile = Color.white.opacity(0.06)
     static let hairline = Color.white.opacity(0.10)
 }
@@ -44,6 +45,10 @@ struct DashboardView: View {
                         allGood
                     }
                     topLists(snap)
+                    if model.showNetwork {
+                        NetworkPanel(network: snap.network,
+                                     open: { model.open(model.config.containerPage($0.id)) })
+                    }
                     if model.showLogs, let feed = status.logs {
                         LogsPanel(feed: feed, rows: style == .desktop ? 8 : 6, live: isLive,
                                   open: { model.open(model.config.containerPage($0.containerId)) })
@@ -127,6 +132,9 @@ struct DashboardView: View {
                     get: { model.showCard },
                     set: { model.actions?.setShowCard($0) }))
                 Divider()
+                Toggle("Show Network", isOn: Binding(
+                    get: { model.showNetwork },
+                    set: { model.actions?.setShowNetwork($0) }))
                 Toggle("Show Logs", isOn: Binding(
                     get: { model.showLogs },
                     set: { model.actions?.setShowLogs($0) }))
@@ -454,23 +462,28 @@ private struct Meter: View {
 private struct Sparkline: View {
     let values: [Double]
     let color: Color
+    /// Smallest full scale, so tiny idle noise stays flat-looking (5% for percentages).
+    var floor: Double = 5
+    var fill = true
 
     var body: some View {
         GeometryReader { g in
             if values.count >= 2 {
-                let maxV = max(values.max() ?? 1, 5) // keep tiny idle noise flat-looking
+                let maxV = max(values.max() ?? 1, floor)
                 let step = g.size.width / CGFloat(values.count - 1)
                 let points = values.enumerated().map { i, v in
                     CGPoint(x: CGFloat(i) * step, y: g.size.height * (1 - CGFloat(v / maxV)))
                 }
                 ZStack {
-                    Path { p in
-                        p.move(to: CGPoint(x: 0, y: g.size.height))
-                        points.forEach { p.addLine(to: $0) }
-                        p.addLine(to: CGPoint(x: g.size.width, y: g.size.height))
-                        p.closeSubpath()
+                    if fill {
+                        Path { p in
+                            p.move(to: CGPoint(x: 0, y: g.size.height))
+                            points.forEach { p.addLine(to: $0) }
+                            p.addLine(to: CGPoint(x: g.size.width, y: g.size.height))
+                            p.closeSubpath()
+                        }
+                        .fill(color.opacity(0.18))
                     }
-                    .fill(color.opacity(0.18))
                     Path { p in
                         p.move(to: points[0])
                         points.dropFirst().forEach { p.addLine(to: $0) }
@@ -526,6 +539,89 @@ private struct TopList: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// Container traffic across every host: the total with a five-minute graph, and the busiest
+/// containers. A fixed height, so the card doesn't jump as containers come and go.
+private struct NetworkPanel: View {
+    let network: DashboardSnapshot.Network?
+    let open: (DashboardSnapshot.Talker) -> Void
+    private static let height: CGFloat = 63
+
+    var body: some View {
+        Group {
+            if let network {
+                HStack(alignment: .top, spacing: 14) {
+                    totals(network)
+                    busiest(network.busiest)
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 3) {
+                    SectionLabel("Network")
+                    Text("No network numbers from Dozzle yet")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
+        }
+        .frame(height: Self.height, alignment: .top)
+        .padding(8)
+        .background(RoundedRectangle(cornerRadius: 10).fill(Palette.tile))
+    }
+
+    private func totals(_ n: DashboardSnapshot.Network) -> some View {
+        // One scale for both lines, so their heights compare.
+        let scale = max(50_000, n.downHistory.max() ?? 0, n.upHistory.max() ?? 0)
+        return VStack(alignment: .leading, spacing: 4) {
+            SectionLabel("Container traffic")
+            HStack(spacing: 10) {
+                rate("arrow.down", n.total.down, Palette.accent)
+                rate("arrow.up", n.total.up, Palette.second)
+            }
+            ZStack {
+                Sparkline(values: n.downHistory, color: Palette.accent, floor: scale)
+                Sparkline(values: n.upHistory, color: Palette.second, floor: scale, fill: false)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .contentShape(Rectangle())
+        .help("""
+            Traffic in and out of all containers over the last 5 minutes. Traffic between two \
+            containers counts on both sides, and containers on the host's network aren't included.
+            """)
+    }
+
+    private func rate(_ icon: String, _ v: Double, _ color: Color) -> some View {
+        HStack(spacing: 3) {
+            Image(systemName: icon).font(.system(size: 9, weight: .bold)).foregroundStyle(color)
+            Text(TrafficRate.label(v)).font(.system(size: 12, weight: .semibold).monospacedDigit()).lineLimit(1)
+        }
+    }
+
+    private func busiest(_ rows: [DashboardSnapshot.Talker]) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            SectionLabel("Busiest")
+            if rows.isEmpty {
+                Text("No traffic").font(.system(size: 11)).foregroundStyle(.secondary)
+            }
+            ForEach(rows) { r in
+                Button { open(r) } label: {
+                    HStack(spacing: 4) {
+                        Text(r.name).font(.system(size: 11)).lineLimit(1).truncationMode(.middle)
+                        Spacer(minLength: 4)
+                        Text(TrafficRate.label(r.rate.total))
+                            .font(.system(size: 10.5, weight: .medium).monospacedDigit())
+                            .fixedSize()
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("\(r.name) on \(r.hostName)\n↓ \(TrafficRate.label(r.rate.down))  ↑ \(TrafficRate.label(r.rate.up))")
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 }
 

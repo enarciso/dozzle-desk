@@ -27,6 +27,7 @@ Point the app at it:  .build/debug/DozzleDesk --url http://127.0.0.1:9911 --grac
 import argparse
 import base64
 import json
+import math
 import random
 import secrets
 import ssl
@@ -75,6 +76,35 @@ DEMO_CONTAINERS = [
      "stats": {"cpu": [float(cpu)], "memory": [2.0], "memoryUsage": [mem]}, "_cpu": cpu}
     for i, (name, host, health, mem, cpu, state) in enumerate(DEMO_SPEC, start=1)
 ]
+
+STARTED = time.time()
+# Typical network traffic per container, bytes/s (received, sent). Everything else idles.
+TRAFFIC = {
+    "jellyfin": (9e4, 2.6e6), "immich-server": (1.1e6, 3.2e5), "nextcloud": (2.4e5, 1.8e5), "traefik": (3.1e5, 3.3e5),
+    "cloudflared": (1.4e5, 1.5e5), "postgres": (6e4, 2.1e5), "prometheus": (7e4, 9e3), "web": (4e4, 6e5),
+    "db": (3e4, 1.5e5), "coredns": (3e3, 5e3), "media_jellyfin.1.k2j4h5g6f7d8": (5e4, 1.9e6),
+}
+
+
+def network_totals(name, t):
+    """Made-up bytes (received, sent) since the container started: a steady rate plus slow swells.
+    A pure function of time, so the counters carry on across reconnects like real ones."""
+    phase = sum(name.encode())
+    elapsed = t - STARTED + 1000
+    swell = sum(size * period * math.sin(elapsed / period + phase * k)
+                for k, (size, period) in enumerate([(0.45, 23), (0.25, 7), (0.2, 3.1)], start=1))
+    return [int(rate * (elapsed + swell + 100)) for rate in TRAFFIC.get(name, (900, 700))]
+
+
+def with_network(container, now):
+    """A copy with five minutes of network counters, delta-encoded the way Dozzle sends them."""
+    c = dict(container)
+    if c["state"] == "running":
+        readings = [network_totals(c["name"], now - second) for second in range(299, -1, -1)]
+        rx, tx = ([col[0]] + [b - a for a, b in zip(col, col[1:])] for col in zip(*readings))
+        c["stats"] = dict(c["stats"], networkRxTotal=rx, networkTxTotal=tx)
+    return c
+
 
 # --mode k8s: hosts are nodes (id = node name); containers are pod containers ("ns:pod:container").
 K8S_HOSTS = [
@@ -282,7 +312,8 @@ def make_handler(args):
             self.close_connection = True
             self.wfile.write(b"retry: 3000\n\n")
             self.emit("server-version", {"version": version})
-            self.emit("containers-changed", [{k: v for k, v in c.items() if k != "_cpu"} for c in containers])
+            sent = [{k: v for k, v in with_network(c, time.time()).items() if k != "_cpu"} for c in containers]
+            self.emit("containers-changed", sent)
             if args.demo:  # nextcloud died and came back twice in the last few minutes
                 nc = next(c for c in containers if c["name"] == "nextcloud")
                 for ago in (300, 120):
@@ -302,6 +333,7 @@ def make_handler(args):
                     for c in containers:
                         if c["state"] != "running":
                             continue
+                        rx, tx = network_totals(c["name"], time.time())
                         mem = c["stats"]["memoryUsage"][0]
                         if args.demo:  # a gentle wander around each container's typical load
                             base = c["_cpu"]
@@ -310,7 +342,8 @@ def make_handler(args):
                         else:
                             cpu, pct = random.uniform(0, 60), 3.0
                         self.emit("container-stat", {"id": c["id"], "cpu": round(cpu, 2),
-                                                     "memory": round(pct, 2), "memoryUsage": mem})
+                                                     "memory": round(pct, 2), "memoryUsage": mem,
+                                                     "networkRxTotal": rx, "networkTxTotal": tx})
                     # Kubernetes nodes have no Docker host metrics, so Dozzle sends none.
                     if n % 10 == 0:
                         if args.mode != "k8s":
