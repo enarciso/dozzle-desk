@@ -97,6 +97,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.clickThrough = defaults.bool(forKey: "clickThrough")
         model.opacity = defaults.object(forKey: "opacity") == nil ? config.opacity : defaults.double(forKey: "opacity")
         model.showCard = config.showCard ?? (defaults.object(forKey: "showDesktopCard") as? Bool ?? true)
+        model.showNetwork = defaults.object(forKey: "showNetwork") as? Bool ?? true
         model.showLogs = defaults.bool(forKey: "showLogs")
         model.logLevel = defaults.string(forKey: "logLevel").flatMap(LogLevel.init(rawValue:)) ?? .default
         if model.showCard { openPanel() }
@@ -140,6 +141,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 UserDefaults.standard.set(on, forKey: "showDesktopCard")
                 if on { self.openPanel() } else { self.closePanel() }
                 self.updateLogStreams()
+            },
+            setShowNetwork: { [weak self] on in
+                self?.model?.showNetwork = on
+                UserDefaults.standard.set(on, forKey: "showNetwork")
             },
             setShowLogs: { [weak self] on in
                 self?.model?.showLogs = on

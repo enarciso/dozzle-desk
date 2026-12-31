@@ -8,9 +8,9 @@ It's fed live by [Dozzle](https://github.com/amir20/dozzle)'s event stream (`/ap
 DozzleDesk is an independent project. It isn't affiliated with or endorsed by Dozzle.
 
 <p align="center">
-  <img src="docs/card.png" width="440" alt="The DozzleDesk desktop card: three hosts with CPU sparklines, memory, disk and load; 17 running containers; a Needs attention list with an unhealthy and a restarting container; and the top containers by CPU and memory">
+  <img src="docs/card.png" width="440" alt="The DozzleDesk desktop card: three hosts with CPU sparklines, memory, disk and load; 17 running containers; a Needs attention list with an unhealthy and a restarting container; the top containers by CPU and memory; and a container traffic graph with the three busiest containers">
   &nbsp;
-  <img src="docs/dropdown.png" width="380" alt="The menu bar dropdown: the same hosts, counts, Needs attention list and top containers by CPU and memory, with Open Dozzle, Reconnect, options and Quit buttons">
+  <img src="docs/dropdown.png" width="380" alt="The menu bar dropdown: the same hosts, counts, Needs attention list, top containers and container traffic, with Open Dozzle, Reconnect, options and Quit buttons">
 </p>
 <p align="center"><sub>The desktop card and the menu bar dropdown, showing a made-up demo homelab.</sub></p>
 
@@ -27,7 +27,7 @@ launch or while running, the card goes back to the upper-left on its own.
 
 **Menu bar item.** The icon turns orange when something needs attention and shows the problem count.
 - **Left-click** opens a Control Center-style dropdown: status, host tiles, counts, "Needs attention",
-  Top CPU / Top memory, and buttons for Open Dozzle, Reconnect, options (Dozzle URL, desktop card) and
+  Top CPU / Top memory, container traffic, and buttons for Open Dozzle, Reconnect, options (Dozzle URL, desktop card) and
   Quit.
 - **Right-click** (or Control-click) shows a classic menu with the same commands.
 
@@ -37,8 +37,20 @@ remembered across launches. Launching DozzleDesk again while it's running opens 
 app has to close (Dozzle unreachable), the card briefly reappears with the closing message, so it never
 vanishes silently. `--no-card` / `--card` override the saved choice for a single launch.
 
+**Network panel.** Under Top CPU / Top memory, on both the card and the dropdown: the total traffic in
+(↓) and out (↑) of your containers with a five-minute graph, and the three busiest containers. Hover
+over a container for its ↓ and ↑, or click it to open it in Dozzle. The graph usually starts out
+full, because Dozzle keeps the last five minutes of each container's numbers. To hide the panel, turn off **Show Network** in
+the dropdown's options button or the right-click menu.
+
+These are Docker's counters for each container, not your internet or LAN bandwidth:
+- Traffic between two containers counts on both sides: once out, once in.
+- Containers on the host's network (`network_mode: host`), and programs outside containers, aren't
+  included.
+- On Kubernetes, the numbers need Dozzle to have access to the kubelet's stats.
+
 **Logs panel.** Turn on **Show Logs** (dropdown options button or right-click menu) for a live tail of
-every container on every host, under Top CPU / Top memory on both the card and the dropdown. There's no filtering by container; **Log Level** chooses how much to show:
+every container on every host, at the bottom of both the card and the dropdown. There's no filtering by container; **Log Level** chooses how much to show:
 
 | Log Level | Shows |
 |---|---|
@@ -171,6 +183,7 @@ For scripting and `--check`, these environment variables replace the saved login
   - containers that exited or restarted in the last 10 minutes
   - hosts Dozzle can't reach
 - **Top 5 containers** by CPU and by memory.
+- **Network:** total container traffic with a five-minute graph, and the three busiest containers.
 - **Logs** (optional): the newest lines from every container, at the log level you choose.
 
 Click a host or container to open it in Dozzle. Drag the card to move it; **Reset Position** puts it
@@ -253,7 +266,7 @@ scripts/uninstall.sh                  # removes the app, its preferences, suppor
 - **Bounded resources:** about 1–2% CPU and a flat ~97 MB RSS against a 47-container, 4-host setup.
   Parsing runs off the main thread, the UI updates at most once a second, and updates pause while
   displays sleep.
-- **Bounded memory:** each SSE line is capped at 8 MB (Dozzle's largest line is around 400 KB), and
+- **Bounded memory:** each SSE line is capped at 8 MB (Dozzle's largest line is around 500 KB), and
   history uses fixed 60-point ring buffers.
 - **Container logs are opt-in.** The logs panel is off until you turn it on. Log lines are kept in
   memory only (the newest 200, each cut to 300 characters) and are never written to disk.

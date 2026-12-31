@@ -44,19 +44,24 @@ public struct DzHost: Decodable, Sendable, Equatable {
 }
 
 /// Columnar stats history. Float columns (cpu, memory) are plain; integer columns
-/// (memoryUsage, …) are delta-encoded: first value absolute, the rest are differences.
+/// (memoryUsage, networkRxTotal, …) are delta-encoded: first value absolute, the rest are differences.
 public struct DzStatsHistory: Decodable, Sendable, Equatable {
     public var cpu: [Double]?
     public var memory: [Double]?
     public var memoryUsage: [Double]?
+    /// Bytes received and sent since the container started.
+    public var networkRxTotal: [Double]?
+    public var networkTxTotal: [Double]?
 
-    enum CodingKeys: String, CodingKey { case cpu, memory, memoryUsage }
+    enum CodingKeys: String, CodingKey { case cpu, memory, memoryUsage, networkRxTotal, networkTxTotal }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         cpu = c.lenient([Double].self, .cpu)
         memory = c.lenient([Double].self, .memory)
         memoryUsage = c.lenient([Double].self, .memoryUsage)
+        networkRxTotal = c.lenient([Double].self, .networkRxTotal)
+        networkTxTotal = c.lenient([Double].self, .networkTxTotal)
     }
 
     /// Latest absolute memory usage in bytes (sum of the delta-encoded column).
@@ -95,8 +100,11 @@ public struct DzStat: Decodable, Sendable, Equatable {
     public var cpu: Double
     public var memory: Double
     public var memoryUsage: Double
+    /// Bytes received and sent since the container started; nil when Dozzle doesn't report them.
+    public var networkRxTotal: Double?
+    public var networkTxTotal: Double?
 
-    enum CodingKeys: String, CodingKey { case id, cpu, memory, memoryUsage }
+    enum CodingKeys: String, CodingKey { case id, cpu, memory, memoryUsage, networkRxTotal, networkTxTotal }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -104,6 +112,8 @@ public struct DzStat: Decodable, Sendable, Equatable {
         cpu = c.lenient(Double.self, .cpu) ?? 0
         memory = c.lenient(Double.self, .memory) ?? 0
         memoryUsage = c.lenient(Double.self, .memoryUsage) ?? 0
+        networkRxTotal = c.lenient(Double.self, .networkRxTotal)
+        networkTxTotal = c.lenient(Double.self, .networkTxTotal)
     }
 }
 

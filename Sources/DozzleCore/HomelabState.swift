@@ -47,6 +47,7 @@ public struct HomelabState: Sendable {
     /// Recent `die` timestamps per container, pruned to `deathWindow`.
     public private(set) var deaths: [String: [Date]] = [:]
     public private(set) var hasContainerList = false
+    public private(set) var traffic: TrafficMeter
 
     public var historyCapacity: Int
     public var historyInterval: TimeInterval
@@ -57,6 +58,7 @@ public struct HomelabState: Sendable {
         self.historyCapacity = historyCapacity
         self.historyInterval = historyInterval
         self.deathWindow = deathWindow
+        self.traffic = TrafficMeter(capacity: historyCapacity)
     }
 
     /// Dozzle uses 12-char short IDs in stats; Docker events may carry the full 64-char ID.
@@ -149,6 +151,16 @@ public struct HomelabState: Sendable {
             containers = next
             deaths = deaths.filter { next[$0.key] != nil }
             hasContainerList = true
+            traffic.keepOnly { next[$0]?.state == "running" }
+            if traffic.needsBackfill(now: now) {
+                var columns: [String: (rx: [Double], tx: [Double])] = [:]
+                for c in list where c.state == "running" {
+                    if let rx = c.stats?.networkRxTotal, let tx = c.stats?.networkTxTotal {
+                        columns[Self.key(c.id)] = (rx, tx)
+                    }
+                }
+                traffic.backfill(columns, secondsPerSample: Int(historyInterval), now: now)
+            }
 
         case "container-updated":
             guard let c = decode(DzContainer.self, ev.data) else { return false }
@@ -163,6 +175,7 @@ public struct HomelabState: Sendable {
             containers[k]?.cpu = s.cpu
             containers[k]?.memPct = s.memory
             containers[k]?.memUsage = s.memoryUsage
+            if let rx = s.networkRxTotal, let tx = s.networkTxTotal { traffic.record(k, rx: rx, tx: tx, now: now) }
 
         case "container-health":
             guard let h = decode(DzHealthEvent.self, ev.data) else { return false }
@@ -176,6 +189,7 @@ public struct HomelabState: Sendable {
             case "die":
                 containers[k]?.state = "exited"
                 containers[k]?.cpu = 0
+                traffic.forget(k)
                 if containers[k] != nil { deaths[k, default: []].append(at) }
             case "start":
                 containers[k]?.state = "running"
@@ -183,6 +197,7 @@ public struct HomelabState: Sendable {
             case "destroy":
                 containers.removeValue(forKey: k)
                 deaths.removeValue(forKey: k)
+                traffic.forget(k)
             case "pause":
                 containers[k]?.state = "paused"
             case "unpause":
@@ -233,7 +248,7 @@ public struct HomelabState: Sendable {
         return min(100, max(0, sum / Double(n)))
     }
 
-    /// Appends one CPU sample per host every `historyInterval` seconds.
+    /// Appends one CPU sample per host, and one network total, every `historyInterval` seconds.
     public mutating func sampleHistory(now: Date) {
         if let last = lastHistorySample, now.timeIntervalSince(last) < historyInterval { return }
         guard hasContainerList else { return }
@@ -241,6 +256,7 @@ public struct HomelabState: Sendable {
         for id in hosts.keys {
             if let pct = hostCPUPercent(id) { hosts[id]?.cpuHistory.append(pct) }
         }
+        traffic.sample(now: now)
     }
 
     public func snapshot(now: Date) -> DashboardSnapshot {
@@ -328,7 +344,23 @@ public struct HomelabState: Sendable {
             .prefix(5).map(row)
 
         return DashboardSnapshot(version: version, generatedAt: now, hosts: hostRows, counts: counts,
-                                 problems: problems, topCPU: topCPU, topMemory: topMem)
+                                 problems: problems, topCPU: topCPU, topMemory: topMem, network: networkSnapshot())
+    }
+
+    private func networkSnapshot() -> DashboardSnapshot.Network? {
+        guard traffic.hasData else { return nil }
+        typealias Talker = DashboardSnapshot.Talker
+        var talkers: [Talker] = []
+        for (id, rate) in traffic.rates where rate.total >= 1 {
+            guard let c = containers[id] else { continue }
+            let host = hosts[c.hostId]?.name ?? String(c.hostId.prefix(8))
+            talkers.append(Talker(id: c.id, name: c.name, hostName: host, rate: rate))
+        }
+        talkers.sort { (a: Talker, b: Talker) -> Bool in
+            a.rate.total != b.rate.total ? a.rate.total > b.rate.total : a.name < b.name
+        }
+        return .init(total: traffic.total, downHistory: traffic.down.values, upHistory: traffic.up.values,
+                     busiest: Array(talkers.prefix(3)))
     }
 }
 
@@ -378,6 +410,22 @@ public struct DashboardSnapshot: Sendable, Equatable {
         public var memUsage: Double
     }
 
+    /// One of the containers moving the most data.
+    public struct Talker: Sendable, Equatable, Identifiable {
+        public var id: String
+        public var name: String
+        public var hostName: String
+        public var rate: TrafficRate
+    }
+
+    /// Container traffic across every host (not the hosts' own internet use; see TrafficMeter).
+    public struct Network: Sendable, Equatable {
+        public var total: TrafficRate
+        public var downHistory: [Double]
+        public var upHistory: [Double]
+        public var busiest: [Talker]
+    }
+
     public var version: String?
     public var generatedAt: Date
     public var hosts: [Host]
@@ -385,4 +433,6 @@ public struct DashboardSnapshot: Sendable, Equatable {
     public var problems: [Problem]
     public var topCPU: [ContainerRow]
     public var topMemory: [ContainerRow]
+    /// nil until Dozzle reports network numbers.
+    public var network: Network?
 }

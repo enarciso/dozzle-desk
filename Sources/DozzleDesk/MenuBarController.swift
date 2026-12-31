@@ -14,6 +14,7 @@ final class MenuBarController: NSObject, NSMenuDelegate, NSPopoverDelegate {
     private let showCardItem = NSMenuItem(title: "Show Desktop Card", action: nil, keyEquivalent: "")
     private let clickThroughItem = NSMenuItem(title: "Click-through", action: nil, keyEquivalent: "")
     private let opacityItem = NSMenuItem(title: "Opacity", action: nil, keyEquivalent: "")
+    private let showNetworkItem = NSMenuItem(title: "Show Network", action: nil, keyEquivalent: "")
     private let showLogsItem = NSMenuItem(title: "Show Logs", action: nil, keyEquivalent: "")
     private let logLevelItem = NSMenuItem(title: "Log Level", action: nil, keyEquivalent: "")
     private var logLevelItems: [NSMenuItem] = []
@@ -118,6 +119,9 @@ final class MenuBarController: NSObject, NSMenuDelegate, NSPopoverDelegate {
         menu.addItem(opacityItem)
         menu.addItem(resetItem)
         menu.addItem(.separator())
+        showNetworkItem.target = self
+        showNetworkItem.action = #selector(toggleShowNetwork)
+        menu.addItem(showNetworkItem)
         showLogsItem.target = self
         showLogsItem.action = #selector(toggleShowLogs)
         menu.addItem(showLogsItem)
@@ -156,6 +160,10 @@ final class MenuBarController: NSObject, NSMenuDelegate, NSPopoverDelegate {
         model.actions?.setShowCard(!model.showCard)
     }
 
+    @objc private func toggleShowNetwork() {
+        model.actions?.setShowNetwork(!model.showNetwork)
+    }
+
     @objc private func toggleShowLogs() {
         model.actions?.setShowLogs(!model.showLogs)
     }
@@ -179,6 +187,7 @@ final class MenuBarController: NSObject, NSMenuDelegate, NSPopoverDelegate {
         // Card-only options do nothing in dropdown-only mode.
         for mi in [clickThroughItem, opacityItem, resetItem] { mi.isEnabled = model.showCard }
         clickThroughItem.state = model.clickThrough ? .on : .off
+        showNetworkItem.state = model.showNetwork ? .on : .off
         showLogsItem.state = model.showLogs ? .on : .off
         logLevelItem.isEnabled = model.showLogs
         for mi in logLevelItems {
